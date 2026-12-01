@@ -1,53 +1,46 @@
 exception NotImplemented
 
 (** Exercise 1: Parse a Tree *)
-type tree =
-  | Leaf
-  | Node of tree * int * tree
+type tree = Leaf | Node of tree * int * tree
 
-let rec string_of_tree =
-  function
+let rec string_of_tree = function
   | Leaf -> "."
-  | Node (l, v, r) -> "( " ^ string_of_tree l ^ " < " ^ string_of_int v ^ " > " ^ string_of_tree r ^ " )"
+  | Node (l, v, r) ->
+      "( " ^ string_of_tree l ^ " < " ^ string_of_int v ^ " > "
+      ^ string_of_tree r ^ " )"
 
 let print_tree t = print_string (string_of_tree t)
 
-(** Exercise 2: Parse an Arithmetic Expression *)
 (* The binary operations *)
+
+(** Exercise 2: Parse an Arithmetic Expression *)
 type bop =
-  | Plus     (* e1 + e2 *)
-  | Minus    (* e1 - e2 *)
-  | Times    (* e1 * e2 *)
-  | Power    (* e1 ^ e2 *)
+  | Plus (* e1 + e2 *)
+  | Minus (* e1 - e2 *)
+  | Times (* e1 * e2 *)
+  | Power (* e1 ^ e2 *)
 
-type arith =
-  | Const of int
-  | Bop of arith * bop * arith
+type arith = Const of int | Bop of arith * bop * arith
 
-let string_of_bop =
-  function
+let string_of_bop = function
   | Plus -> "+"
   | Minus -> "-"
   | Times -> "*"
   | Power -> "^"
 
 let string_of_arith =
-  let prec_of_bop =
-    function
+  let prec_of_bop = function
     | Plus -> (0, 0, 1)
     | Minus -> (0, 0, 1)
     | Times -> (1, 1, 2)
     | Power -> (2, 3, 2)
   in
-  let rec helper i =
-    function
+  let rec helper i = function
     | Const i -> string_of_int i
     | Bop (l, bop, r) ->
-       let (parenp, lp, rp) = prec_of_bop bop in
-       let s = helper lp l ^ " " ^ string_of_bop bop ^ " " ^ helper rp r in
-       if parenp >= i
-       then s
-       else "(" ^ s ^ ")"
+        let parenp, lp, rp = prec_of_bop bop in
+        let s = helper lp l ^ " " ^ string_of_bop bop ^ " " ^ helper rp r in
+        if parenp >= i then s else "(" ^ s ^ ")"
   in
   helper 0
 
@@ -66,25 +59,21 @@ end = struct
   type t = { input : string; len : int; index : int }
 
   let of_string s = { input = s; len = String.length s; index = 0 }
-
   let is_done cs = cs.len = cs.index
 
   let uncons cs =
-    if is_done cs
-    then None
+    if is_done cs then None
     else Some (cs.input.[cs.index], { cs with index = cs.index + 1 })
 
   let take l cs =
     let index = cs.index + l in
-    if index <= cs.len
-    then Some (String.sub cs.input cs.index l, { cs with index })
+    if index <= cs.len then
+      Some (String.sub cs.input cs.index l, { cs with index })
     else None
 
   let take_while p cs =
     let rec find_index i =
-      if i >= cs.len || not (p cs.input.[i])
-      then i
-      else find_index (i + 1)
+      if i >= cs.len || not (p cs.input.[i]) then i else find_index (i + 1)
     in
     let index = find_index cs.index in
     (String.sub cs.input cs.index (index - cs.index), { cs with index })
@@ -95,14 +84,16 @@ module Parser : sig
   type input
   type 'a output
   type 'a t = input -> 'a output
+
   exception InvalidKeyword
 
   val run : 'a t -> string -> 'a option
-
   val of_value : 'a -> 'a t
-  (** read this as "and then" *)
+
+  (* read this as "and then" *)
   val ( |*> ) : 'a t -> ('a -> 'b t) -> 'b t
-  (** read this as "before" *)
+
+  (* read this as "before" *)
   val ( |>> ) : 'a t -> 'b t -> 'b t
   val fail : 'a t
   val map : ('a -> 'b) -> 'a t -> 'b t
@@ -119,23 +110,22 @@ module Parser : sig
   val skip : 'a t -> unit t
   val no : 'a t -> unit t
   val between : unit t -> unit t -> 'a t -> 'a t
-
   val satisfy : (char -> bool) -> char t
   val satisfy_many : (char -> bool) -> string t
   val accept_char : char -> char t
   val accept_string : string -> string t
-
   val eof : unit t
   val spaces : unit t
   val lexeme : 'a t -> 'a t
   val symbol : string -> unit t
   val keyword_among : string list -> string -> unit t
-  (** [identifier_except] takes a list of keywords and fails if the current identifier is one of the keywords *)
+
+  (* [identifier_except] takes a list of keywords and fails if the current identifier is one of the keywords *)
   val identifier_except : string list -> string t
-  (** [digits] only allows "0" or a number character sequence not starting with 0s *)
+
+  (* [digits] only allows "0" or a number character sequence not starting with 0s *)
   val digits : string t
   val int_digits : int t
-
   val prefix_op : 'a t -> 'b t -> ('a -> 'b -> 'b) -> 'b t
   val right_assoc_op : 'a t -> 'b t -> ('b -> 'a -> 'b -> 'b) -> 'b t
   val left_assoc_op : 'a t -> 'b t -> ('b -> 'a -> 'b -> 'b) -> 'b t
@@ -150,66 +140,51 @@ end = struct
   type input = CStream.t
   type 'a output = 'a option * CStream.t
   type 'a t = input -> 'a output
+
   exception InvalidKeyword
 
   let run p inp = CStream.of_string inp |> p |> fst
-
   let of_value x = fun is -> (Some x, is)
 
-  let ( |*> ) p f = fun is0 ->
-    match p is0 with
-    | Some a, is1 -> f a is1
-    | None, is1 -> (None, is1)
+  let ( |*> ) p f =
+   fun is0 ->
+    match p is0 with Some a, is1 -> f a is1 | None, is1 -> (None, is1)
 
   let ( |>> ) p q = p |*> fun _ -> q
-
   let fail = fun is -> (None, is)
-
   let map f p = p |*> fun a -> of_value (f a)
-
   let map2 f p q = p |*> fun a -> map (f a) q
-
   let map3 f p q r = p |*> fun a -> map2 (f a) q r
-
   let const_map c p = map (fun _ -> c) p
 
-  let first_of_2 p q = fun is ->
-    match p is with
-    | None, _ -> q is
-    | result -> result
+  let first_of_2 p q =
+   fun is -> match p is with None, _ -> q is | result -> result
 
   let rec first_of ps =
-    match ps with
-    | [] -> fail
-    | p :: ps -> first_of_2 p (first_of ps)
+    match ps with [] -> fail | p :: ps -> first_of_2 p (first_of ps)
 
   let rec many p = first_of_2 (some p) (of_value [])
   and some p = p |*> fun x -> map (fun xs -> x :: xs) (many p)
 
   let sep_by_1 p sep = map2 (fun x xs -> x :: xs) p (many (sep |>> p))
   let sep_by p sep = first_of_2 (sep_by_1 p sep) (of_value [])
-
   let optional p = first_of_2 (map (fun a -> Some a) p) (of_value None)
-
   let skip p = map (fun _ -> ()) p
 
-  let no p = fun is ->
-    match p is with
-    | Some a, _ -> (None, is)
-    | None, _ -> (Some (), is)
+  let no p =
+   fun is -> match p is with Some a, _ -> (None, is) | None, _ -> (Some (), is)
 
   let between p1 p2 q = p1 |>> q |*> fun a -> const_map a p2
 
-  let satisfy p = fun is0 ->
+  let satisfy p =
+   fun is0 ->
     match CStream.uncons is0 with
     | None -> (None, is0)
-    | Some (c, is1) ->
-       if p c
-       then (Some c, is1)
-       else (None, is0) (* doesn't consume a character for the unsatisfied case *)
+    | Some (c, is1) -> if p c then (Some c, is1) else (None, is0)
+  (* doesn't consume a character for the unsatisfied case *)
 
   let satisfy_many p =
-    fun is ->
+   fun is ->
     let str, rest = CStream.take_while p is in
     (Some str, rest)
 
@@ -218,42 +193,31 @@ end = struct
   let accept_string s =
     let len = String.length s in
     fun is0 ->
-    match CStream.take len is0 with
-    | None -> (None, is0)
-    | Some (s', is1) ->
-       if s = s'
-       then (Some s, is1)
-       else (None, is0) (* doesn't consume a character for the unsatisfied case *)
+      match CStream.take len is0 with
+      | None -> (None, is0)
+      | Some (s', is1) -> if s = s' then (Some s, is1) else (None, is0)
+  (* doesn't consume a character for the unsatisfied case *)
 
-  let eof = fun is ->
-    if CStream.is_done is
-    then (Some (), is)
-    else (None, is)
-
+  let eof = fun is -> if CStream.is_done is then (Some (), is) else (None, is)
   let spaces = skip (satisfy_many is_whitespace)
 
-  (** [lexeme p] runs [p] and
-      consumes all whitespaces after [p] if it succeeds.
+  (** [lexeme p] runs [p] and consumes all whitespaces after [p] if it succeeds.
       Otherwise, it backtracks. *)
   let lexeme p = first_of_2 p fail |*> fun a -> const_map a spaces
 
   let symbol s = lexeme (skip (accept_string s))
 
   let keyword_among keywords s =
-    if List.mem s keywords
-    then lexeme (accept_string s |>> no (satisfy is_alphanum))
+    if List.mem s keywords then
+      lexeme (accept_string s |>> no (satisfy is_alphanum))
     else raise InvalidKeyword
 
   let identifier_except keywords =
     lexeme
-      (map2
-         (fun c cs -> String.make 1 c ^ cs)
-         (satisfy is_alpha)
-         (satisfy_many is_alphanum)
-       |*> fun s ->
-           if List.mem s keywords
-           then fail
-           else of_value s)
+      ( map2
+          (fun c cs -> String.make 1 c ^ cs)
+          (satisfy is_alpha) (satisfy_many is_alphanum)
+      |*> fun s -> if List.mem s keywords then fail else of_value s )
 
   let digits =
     lexeme
@@ -261,22 +225,19 @@ end = struct
          (const_map "0" (accept_char '0' |>> no (satisfy is_digit)))
          (map2
             (fun c cs -> String.make 1 c ^ cs)
-            (satisfy is_nonzero_digit)
-            (satisfy_many is_digit)))
+            (satisfy is_nonzero_digit) (satisfy_many is_digit)))
 
   let int_digits = map (fun s -> int_of_string s) digits
 
   let prefix_op operator operand con =
     map2
-      (function
-       | Some op -> con op
-       | None -> fun a -> a)
-      (optional operator)
-      operand
+      (function Some op -> con op | None -> fun a -> a)
+      (optional operator) operand
 
   let right_assoc_op operatorp operandp con =
     map2
-      (fun a0 opbs -> List.fold_right (fun (op, b) f a -> con a op (f b)) opbs (fun a -> a) a0)
+      (fun a0 opbs ->
+        List.fold_right (fun (op, b) f a -> con a op (f b)) opbs (fun a -> a) a0)
       operandp
       (many (map2 (fun op b -> (op, b)) operatorp operandp))
 
@@ -288,28 +249,27 @@ end = struct
 
   let non_assoc_op operatorp operandp con =
     map2
-      (fun a ->
-        function
-        | Some (op, b) -> con a op b
-        | None -> a)
+      (fun a -> function Some (op, b) -> con a op b | None -> a)
       operandp
       (optional (map2 (fun op b -> (op, b)) operatorp operandp))
 end
 
-
 (** Exercise 1: Parse a Tree *)
-let parse_tree_tests : (string * tree option) list = [
-  ("", None);
-  ("((. < 5 > .) < 4 > .)", Some (Node (Node (Leaf, 5, Leaf), 4, Leaf)))
-]
+let parse_tree_tests : (string * tree option) list =
+  [
+    ("", None);
+    ("((. < 5 > .) < 4 > .)", Some (Node (Node (Leaf, 5, Leaf), 4, Leaf)));
+  ]
 
 let rec tree_parser i =
   let open Parser in
   let tree_parser_impl =
     first_of_2
       (const_map Leaf (symbol "."))
-      ((** What should we do to parse a [Node] tree? *)
-        raise NotImplemented)
+      ( between (symbol "(") (symbol "<") tree_parser |*> fun left ->
+        int_digits |*> fun value ->
+        between (symbol ">") (symbol ")") tree_parser |*> fun right ->
+        of_value (Node (left, value, right)) )
   in
   tree_parser_impl i
 
@@ -319,29 +279,27 @@ let parse_tree : string -> tree option =
   run (between spaces eof tree_parser)
 
 (** Part 1: Parse an Arithmetic Expression *)
-let parse_arith_tests : (string * arith option) list = [
-  ("", None);
-  ("5 + 4", Some (Bop (Const 5, Plus, Const 4)))
-]
+let parse_arith_tests : (string * arith option) list =
+  [ ("", None); ("5 + 4", Some (Bop (Const 5, Plus, Const 4))) ]
 
 (* let rec arith_parser i = *)
-  (* let open Parser in *)
-  (* let atomic_exp_parser = *)
-    (** You may need to use [arith_parser] here *)
-    (* raise NotImplemented *)
-  (* in *)
-  (* let power_exp_parser = *)
-    (* raise NotImplemented *)
-  (* in *)
-  (* let multiplicative_exp_parser = *)
-    (* raise NotImplemented *)
-  (* in *)
-  (* let arith_exp_parser_impl = *)
-    (* raise NotImplemented *)
-  (* in *)
-  (* arith_exp_parser_impl i *)
+(* let open Parser in *)
+(* let atomic_exp_parser = *)
+(** You may need to use [arith_parser] here *)
+(* raise NotImplemented *)
+(* in *)
+(* let power_exp_parser = *)
+(* raise NotImplemented *)
+(* in *)
+(* let multiplicative_exp_parser = *)
+(* raise NotImplemented *)
+(* in *)
+(* let arith_exp_parser_impl = *)
+(* raise NotImplemented *)
+(* in *)
+(* arith_exp_parser_impl i *)
 
 (** DO NOT Change This Definition *)
 (* let parse_arith : string -> arith option = *)
-  (* let open Parser in *)
-  (* run (between spaces eof arith_parser) *)
+(* let open Parser in *)
+(* run (between spaces eof arith_parser) *)
