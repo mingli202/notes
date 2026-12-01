@@ -1,5 +1,5 @@
 (** converts a string to a character list *)
-let string_to_char s =
+let string_to_char_list s =
   let len = String.length s in
   let rec helper i acc =
     if i >= len then acc else helper (i + 1) (acc @ [ s.[i] ])
@@ -10,6 +10,14 @@ let is_digit c = match c with '0' .. '9' -> true | _ -> false
 
 (** A tree is | "." | "(" tree "<" int_digits ">" tree ")" *)
 type tree = Leaf | Node of (tree * int * tree)
+
+let rec string_of_tree = function
+  | Leaf -> "."
+  | Node (l, v, r) ->
+      "( " ^ string_of_tree l ^ " < " ^ string_of_int v ^ " > "
+      ^ string_of_tree r ^ " )"
+
+let print_tree t = print_string (string_of_tree t)
 
 type 'a parser = char list -> (char list * 'a) option
 
@@ -94,14 +102,21 @@ let digits : 'a parser =
     (satisfy_many (fun x -> match x with '0' .. '9' -> true | _ -> false))
 
 (** digits but parses the entire thing to an int *)
-let int_digits = map int_of_string digits
+let int_digits =
+  map
+    (fun x ->
+      Printf.printf "digits: %s\n" x;
+      int_of_string x)
+    digits
 
 (** run the given parser on an input string *)
-let run (p : 'a parser) (input : string) = string_to_char input |> p
+let run (p : 'a parser) (input : string) = string_to_char_list input |> p
 
 let parse_tree_tests : (string * tree option) list =
   [
     ("", None);
+    (".", Some Leaf);
+    ("(. < 1 > .)", Some (Node (Leaf, 1, Leaf)));
     ("((. < 5 > .) < 4 > .)", Some (Node (Node (Leaf, 5, Leaf), 4, Leaf)));
   ]
 
