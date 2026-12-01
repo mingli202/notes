@@ -19,6 +19,19 @@ let assert_float a b = assert_to_string a b string_of_float
 (** assert the two given string are equal *)
 let assert_string a b = assert_to_string a b (fun a -> a)
 
+(** assert the two given char are equal *)
+let assert_char a b = assert_to_string a b String.of_char
+
+(** assert the two given option are the same *)
+let assert_option a b inner_eq to_string =
+  assert_to_string_pred a b
+    (fun a b ->
+      match (a, b) with
+      | Some aa, Some bb -> inner_eq aa bb
+      | None, None -> true
+      | _ -> false)
+    to_string
+
 let assert_arr a b to_string =
   assert_string
     (Print.arr_to_string a to_string)
