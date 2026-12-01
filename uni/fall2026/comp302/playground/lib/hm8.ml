@@ -282,24 +282,32 @@ let parse_tree : string -> tree option =
 let parse_arith_tests : (string * arith option) list =
   [ ("", None); ("5 + 4", Some (Bop (Const 5, Plus, Const 4))) ]
 
-(* let rec arith_parser i = *)
-(* let open Parser in *)
-(* let atomic_exp_parser = *)
-(** You may need to use [arith_parser] here *)
-(* raise NotImplemented *)
-(* in *)
-(* let power_exp_parser = *)
-(* raise NotImplemented *)
-(* in *)
-(* let multiplicative_exp_parser = *)
-(* raise NotImplemented *)
-(* in *)
-(* let arith_exp_parser_impl = *)
-(* raise NotImplemented *)
-(* in *)
-(* arith_exp_parser_impl i *)
+let rec arith_parser i =
+  let open Parser in
+  let atomic_exp_parser =
+    (* You may need to use [arith_parser] here *)
+    first_of_2
+      (map (fun x -> Const x) int_digits)
+      (between (symbol "(") (symbol ")") arith_parser)
+  in
+  let power_exp_parser =
+    right_assoc_op (symbol "^") atomic_exp_parser (fun l _ r ->
+        Bop (l, Power, r))
+  in
+  let multiplicative_exp_parser =
+    left_assoc_op (symbol "*") power_exp_parser (fun l _ r -> Bop (l, Times, r))
+  in
+  let arith_exp_parser_impl =
+    left_assoc_op
+      (first_of_2 (lexeme (accept_string "+")) (lexeme (accept_string "-")))
+      multiplicative_exp_parser
+      (fun l op r ->
+        let op = if op = "+" then Plus else Minus in
+        Bop (l, op, r))
+  in
+  arith_exp_parser_impl i
 
 (** DO NOT Change This Definition *)
-(* let parse_arith : string -> arith option = *)
-(* let open Parser in *)
-(* run (between spaces eof arith_parser) *)
+let parse_arith : string -> arith option =
+  let open Parser in
+  run (between spaces eof arith_parser)
