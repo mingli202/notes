@@ -359,7 +359,8 @@ VGA_clear_charbuff_ASM:
 // returns A1: the bit
 get_RVALID:
     LDR A1, =PS2_DATA_REG 
-    LSR A2, A1, #15
+    LDR A2, [A1]
+    LSR A2, A2, #15
     AND A1, A2, #1
     BX LR
 
@@ -376,13 +377,13 @@ read_PS2_data_ASM:
     CMP A1, #0 // if there is no new bit then done
     BEQ read_PS2_data_ASM_done 
 
-    LDR A2, =0x11111111 // low 8 bits
+    LDR A2, =0b11111111 // low 8 bits
 
     LDR A3, =PS2_DATA_REG 
     LDR A3, [A3] // read the bits
     AND A3, A3, A2 // get the low 8 bits
 
-    STR A3, [V1] // store back the data into char *data
+    STRB A3, [V1] // store back the data into char *data
 
 read_PS2_data_ASM_done:
     POP {V1, PC}
