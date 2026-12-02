@@ -354,39 +354,30 @@ VGA_clear_charbuff_ASM:
 // ---------------------------------------------------
 // part2
 
-// gets the RVALID bit
-// RVALID = (*(volatile int *)0xff200100) >> 15) & 0x1 
-// returns A1: the bit
-get_RVALID:
-    LDR A1, =PS2_DATA_REG 
-    LDR A2, [A1]
-    LSR A2, A2, #15
-    AND A1, A2, #1
-    BX LR
 
 // read the keyboard data and if it's new store it in A1
 // A1: char *data
 // returns
 // A1: whether RVALID was set to 1
 read_PS2_data_ASM:
-    PUSH {V1, LR}
+    PUSH {LR}
 
-    MOV V1, A1
-
-    BL get_RVALID
-    CMP A1, #0 // if there is no new bit then done
+    // read everything at once
+    LDR A2, =PS2_DATA_REG 
+    LDR A2, [A2] // read the bits
+    
+    // gets the RVALID bit
+    // RVALID = (*(volatile int *)0xff200100) >> 15) & 0x1 
+    LSR A3, A2, #15
+    AND A3, A3, #1
+    CMP A3, #0 // if there is no new bit then done
     BEQ read_PS2_data_ASM_done 
 
-    LDR A2, =0b11111111 // low 8 bits
-
-    LDR A3, =PS2_DATA_REG 
-    LDR A3, [A3] // read the bits
-    AND A3, A3, A2 // get the low 8 bits
-
-    STRB A3, [V1] // store back the data into char *data
+    STRB A2, [A1] // store low 8 bits of the data into char *data
 
 read_PS2_data_ASM_done:
-    POP {V1, PC}
+    MOV A1, A3
+    POP {PC}
 
 _start:
         bl      input_loop
