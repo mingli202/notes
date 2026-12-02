@@ -3,15 +3,20 @@
 .data
 
 PIXEL_BUF = 0xc8000000
+PIXEL_GRID_WIDTH = 320
+PIXEL_GRID_HEIGHT = 240
+
 CHAR_BUF = 0xc9000000
+CHAR_GRID_WIDTH = 80
+CHAR_GRID_HEIGHT = 60
 
 .text
 
 PIXEL_GRID_SIZE:
-    .word 0, 320, 0, 240
+    .word 0, PIXEL_GRID_WIDTH, 0, PIXEL_GRID_HEIGHT
 
 CHAR_GRID_SIZE:
-    .word 0, 80, 0, 60
+    .word 0, CHAR_GRID_WIDTH, 0, CHAR_GRID_HEIGHT
 
 
 ; A1 = A3 | A1 | A2
@@ -200,6 +205,69 @@ iter_loop:
 iter_done:
     POP {V1, V2, V3, V4, PC}
 
+; higher function to invoke a handler for i in range A1 .. A2
+; A1: start
+; A2: end (exclusive)
+; A3: handler: (index) -> unit
+for:
+    PUSH {V1-V3, LR}
+
+    MOV V1, A1 ; start
+    MOV V2, A2 ; end
+    MOV V3, A3 ; handler
+
+for_loop:
+    CMP V1, V2
+    BGE for_done
+
+    MOV A1, V1
+    BXL V3
+
+    ADD V1, V1, #1
+    B for_loop
+
+for_done:
+    POP {V1-V3, PC}
+
+; for loop with an inner for loop
+; A1: outer loop range [start, end) address
+; A2: inner loop range [start, end) address
+; A3: handler: (i, j) -> unit
+for_2:
+    PUSH {V1-V6, LR}
+
+    LDR V1, [A1] ; outer start
+    LDR V2, [A1, #4] ; outer end
+
+    LDR V3, [A2] ; inner start
+    LDR V4, [A2, #4] ; inner end
+
+    MOV V6, A3 ; handler
+
+for_2_outer_loop:
+    CMP V1, V2
+    BGE for_2_done
+
+    MOV V5, V3 ; inner loop index
+for_2_inner_loop:
+    CMP V5, V4
+    BGE for_2_inner_loop_done
+
+    MOV A1, V1
+    MOV A2, V5
+    BXL V6
+
+    ADD V5, V5, #1
+    B for_2_inner_loop
+
+for_2_inner_loop_done:
+    ADD V1, V1, #1
+    B for_2_outer_loop
+
+for_2_done:
+
+    POP {V1-V6, PC}
+
 ; draws a point at the spcified (x, y) coordinate
 ; VGA_draw_point_ASM (A1 = x, A2 = y, A3 = color)
 VGA_draw_point_ASM:
@@ -216,8 +284,29 @@ VGA_draw_point_ASM:
 VGA_draw_point_ASM_done:
     POP {V1, PC}
 
+    
+; A1: x
+; A2: y
+VGA_clear_pixelbuff_ASM_handler:
+    PUSH {LR}
+
+    MOV A3, #0 ; clear that point
+    BL VGA_draw_point_ASM
+
+    POP {PC}
+
 ; clears everything in the array
 VGA_clear_pixelbuff_ASM:
+    PUSH {LR}
+
+    LDR A1, =PIXEL_GRID_SIZE
+    ADD A2, A1, #8
+    LDR A3, =VGA_clear_pixelbuff_ASM_handler
+
+    BL for_2    
+
+    POP {PC}
+    
 
 _start:
     
