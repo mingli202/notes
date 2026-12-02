@@ -12,7 +12,9 @@ CHAR_GRID_HEIGHT = 60
 
 PS2_DATA_REG = 0xff200100
 
-.text
+line_ctx:
+    .word 0x0, 0x0
+
 
 PIXEL_GRID_SIZE:
     .word 0, PIXEL_GRID_WIDTH, 0, PIXEL_GRID_HEIGHT
@@ -20,6 +22,8 @@ PIXEL_GRID_SIZE:
 CHAR_GRID_SIZE:
     .word 0, CHAR_GRID_WIDTH, 0, CHAR_GRID_HEIGHT
 
+
+.text
 
 // A1 = A3 | A1 | A2
 offset_loc:
@@ -175,66 +179,42 @@ get_char_at_loc:
     BL get_loc_opt
 
     POP {PC}
-
-// higher function subroutine that iterate through everything
-// A1: word array
-// A2: length (total number of elements)
-// A3: handler, takes in addr at index i (el_addr, index) -> unit
-iter:
-    PUSH {V1, V2, V3, V4, LR}
-
-    MOV V1, A1 // addr of array
-    MOV V2, A2 // length
-    MOV V3, A3 // handler
-    MOV V4, #0 // index
-
-iter_loop:
-    CMP V4, V2
-    BGE iter_done // is it the end of the loop
-
-    MOV A1, V1
-    MOV A2, V4
-
-    BLX V3
-
-    ADD V4, V4, #1 // increase index
-    ADD V1, V1, #4 // next word
-
-    B iter_loop
     
-iter_done:
-    POP {V1, V2, V3, V4, PC}
 
 // higher function to invoke a handler for i in range A1 .. A2
 // A1: start
 // A2: end (exclusive)
-// A3: handler: (index) -> unit
+// A3: handler: (index, ctx) -> unit
+// A4: capture ctx
 for:
-    PUSH {V1-V3, LR}
+    PUSH {V1-V4, LR}
 
     MOV V1, A1 // start
     MOV V2, A2 // end
     MOV V3, A3 // handler
+    MOV V4, A4 // capture context
 
 for_loop:
     CMP V1, V2
     BGE for_done
 
     MOV A1, V1
+    MOV A2, V4
     BLX V3
 
     ADD V1, V1, #1
     B for_loop
 
 for_done:
-    POP {V1-V3, PC}
+    POP {V1-V4, PC}
 
 // for loop with an inner for loop
 // A1: outer loop range [start, end) address
 // A2: inner loop range [start, end) address
-// A3: handler: (i, j) -> unit
+// A3: handler: (i, j, ctx) -> unit
+// A4: capture ctx
 for_2:
-    PUSH {V1-V6, LR}
+    PUSH {V1-V7, LR}
 
     LDR V1, [A1] // outer start
     LDR V2, [A1, #4] // outer end
@@ -243,6 +223,7 @@ for_2:
     LDR V4, [A2, #4] // inner end
 
     MOV V6, A3 // handler
+    MOV V7, A4 // capture ctx
 
 for_2_outer_loop:
     CMP V1, V2
@@ -255,6 +236,7 @@ for_2_inner_loop:
 
     MOV A1, V1
     MOV A2, V5
+    MOV A3, V7
     BLX V6
 
     ADD V5, V5, #1
@@ -266,7 +248,7 @@ for_2_inner_loop_done:
 
 for_2_done:
 
-    POP {V1-V6, PC}
+    POP {V1-V7, PC}
 
 // draws a point at the spcified (x, y) coordinate
 // VGA_draw_point_ASM (A1 = x, A2 = y, A3 = color)
@@ -378,6 +360,126 @@ read_PS2_data_ASM:
 read_PS2_data_ASM_done:
     MOV A1, A3
     POP {PC}
+
+// ----------------------------------------------
+// part3 game of life
+
+// body of the for loop for drawing a horizontal line
+// A1: current x position
+// A2: capture ctx
+draw_horiontal_line_handler:
+    PUSH {V1, LR}
+
+    MOV V1, A2
+    LDR A2, [V1] // the y position
+
+    BL pixel_loc_handler 
+
+    LDR A2, [V1, #4]
+    STRH A2, [A1] // write the color to the point addr
+
+    POP {V1, PC}
+
+// draws a horizontal line at A1 y coordinate
+// A1: y coordinate
+// A2: color c
+// A3: start x
+// A4: end x
+draw_horitontal_line:
+    PUSH {LR}
+
+    LDR A4, =line_ctx
+    STR A1, [A4] // store the line at y in line context
+    STR A2, [A4, #4] // store the color next
+
+    MOV A1, A3 // start from A3
+    LDR A2, A4 // end at A4
+    LDR A3, =draw_horiontal_line_handler
+    
+    BL for
+
+    POP {PC}
+
+    
+// body of the for loop for drawing a vertical line
+// A1: current y position
+// A2: capture ctx
+draw_vertical_line_handler:
+    PUSH {V1, LR}
+
+    MOV V1, A2
+
+    MOV A2, A1 // A2 is the y position
+    LDR A1, [V1] // the x position
+
+    BL pixel_loc_handler 
+
+    LDR A2, [V1, #4]
+    STRH A2, [A1] // write the color to the point addr
+
+    POP {V1, PC}
+
+// draws a vertical line at A1 y coordinate
+// A1: x coordinate
+// A2: color c
+// A3: start y
+// A4: end y
+draw_vertical_line:
+    PUSH {LR}
+
+    LDR A4, =line_ctx
+    STR A1, [A4] // store the line at x in line context
+    STR A2, [A4, #4] // store the color next
+
+    MOV A1, A3 // start from A3
+    LDR A2, A4 // end at A4
+    LDR A3, =draw_horiontal_line_handler
+    
+    BL for
+
+    POP {PC}
+
+// draws a line from (x1, y1) to (x2, y2) with color c
+// VGA_draw_point_ASM(A1 = [x1, y1], A2 = [x2, y2], A3 = color c)
+VGA_draw_line_ASM:
+    PUSH {V1, V2, LR}
+
+    // compare x
+    LDR V1, [A1]
+    LDR V2, [A2]
+
+    CMP V1, V2
+    BEQ VGA_draw_line_ASM_vertical
+
+    // compare y
+    LDR V1, [A1, #4]
+    LDR V2, [A2, #4]
+
+    CMP V1, V2
+    BEQ VGA_draw_line_ASM_horizontal
+
+    B VGA_draw_line_ASM_done
+
+VGA_draw_line_ASM_vertical:
+    LDR A4, [A2, #4] // A4 = y2
+    MOV A2, A3 // A2 = color
+    LDR A3, [A1, #4] // A3 = y1
+    MOV A1, V1 // A1 = x
+
+    BL draw_vertical_line
+    B VGA_draw_line_ASM_done
+
+VGA_draw_line_ASM_horizontal:
+    LDR A4, [A2] // A4 = x2
+    MOV A2, A3 // A2 = color
+    LDR A3, [A1] // A3 = x1
+    MOV A1, V1 // A1 = y
+
+    BL draw_horizontal_line
+    B VGA_draw_line_ASM_done
+
+VGA_draw_line_ASM_done:
+    POP {V1, V2, PC}
 
 _start:
         bl      input_loop
