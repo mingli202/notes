@@ -84,16 +84,15 @@ in_range_coord_done:
 // A1: x
 // A2: y
 // A3: x y bounds addr
-// A3: location handler addr
+// A4: location handler addr
 // returns
 // A1: location with x and y
 // A2: success flag (0 false or 1 true)
 get_loc_opt:
-    PUSH {V1-V4, LR}
+    PUSH {V1, V2, V4, LR}
 
     MOV V1, A1 // x
     MOV V2, A2 // y
-    MOV V3, A3 // bounds
     MOV V4, A4 // handler
 
     BL in_range_coord
@@ -109,7 +108,7 @@ get_loc_opt:
     MOV A2, #1 // indicate success
 
 get_loc_opt_done:
-    POP {V1-V4, PC}
+    POP {V1, V2, V4, PC}
 
 
 // the pixel location handler
@@ -289,8 +288,10 @@ VGA_draw_point_ASM_done:
 VGA_clear_pixelbuff_ASM_handler:
     PUSH {LR}
 
+    BL pixel_loc_handler // call loc handler without bound check
+
     MOV A3, #0 // clear that point
-    BL VGA_draw_point_ASM
+    STRH A3, [A1] // clear that point
 
     POP {PC}
 
@@ -329,9 +330,11 @@ VGA_write_char_ASM_done:
 VGA_clear_charbuff_ASM_handler:
     PUSH {LR}
 
-    MOV A3, #0 // clear that point
-    BL VGA_write_char_ASM
+    BL char_loc_handler // returns location without bound check
 
+    MOV A3, #0 // clear that point
+    STRB A3, [A1] // clear that point
+    
     POP {PC}
 
 // clears everything in the char array
