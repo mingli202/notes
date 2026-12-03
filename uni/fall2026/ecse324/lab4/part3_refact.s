@@ -13,6 +13,24 @@ CHAR_GRID_HEIGHT = 60
 
 PS2_DATA_REG = 0xff200100
 
+BOARD_WIDTH = 16
+BOARD_HEIGHT = 12
+
+GoLBoard:
+     // x 0 1 2 3 4 5 6 7 8 9 a b c d e f y
+    .word 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 // 0
+    .word 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 // 1
+    .word 0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0 // 2
+    .word 0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0 // 3
+    .word 0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0 // 4
+    .word 0,0,0,0,0,0,0,1,1,1,1,1,0,0,0,0 // 5
+    .word 0,0,0,0,1,1,1,1,1,0,0,0,0,0,0,0 // 6
+    .word 0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0 // 7
+    .word 0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0 // 8
+    .word 0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0 // 9
+    .word 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 // a
+    .word 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 // b
+
 .text
 
 // get the pixel addr at (x, y) without bounds check
@@ -395,23 +413,102 @@ GoL_fill_gridxy_ASM:
     MOV V1, A1 // V1 = x
     MOV V2, A2 // V2 = y
 
-    // (x1, y1)
+    // push (x1, y1) onto stack
     MUL V1, V1, A4 // V1 = x1 (actual size)
     MUL V2, V2, A4 // V2 = y1 (actual size)
     PUSH {V1, V2}
     MOV A1, SP
 
-    // (x2, y2)
+    // push (x2, y2) onto stack
     ADD V1, V1, #21 // 21 so that it also draws on the line
     ADD V2, V2, #21
     PUSH {V1, V2}
     MOV A2, SP
 
+    // draw rect
     BL VGA_draw_rect_ASM
 
     // clear used stack
     ADD SP, SP, #16
     POP {V1-V2, PC}
+
+// gets the cell value at GoLBoard[x][y]
+// A1: x
+// A2: y
+// returns A1: the value (0 or 1), or 0 if out of bounds
+get_cell:
+    PUSH {LR}
+    MOV A3, #0
+
+    // check 0 <= x < 16
+    CMP A1, #0 // x < 0
+    BLT get_cell_done
+
+    CMP A1, #BOARD_WIDTH // x >= width
+    BGE get_cell_done
+
+    // check 0 <= y < 11
+    CMP A2, #0 // y < 0
+    BLT get_cell_done
+
+    CMP A2, #BOARD_HEIGHT // y >= width
+    BGE get_cell_done
+
+    // the proper offset
+    MOV A4, #BOARD_WIDTH 
+    MUL A2, A2, A4 // multiply y by 16
+    ADD A1, A1, A2 
+
+    LDR A2, =GoLBoard
+    LSL A1, A1, #2 // shfit left to get word
+    LDR A3, [A2, A1] // store value in A3
+
+get_cell_done:
+    MOV A1, A3
+    POP {PC}
+
+// fills grid location at (x, y) if GoLBoard[x][y] == 1 with color c
+// A1: c
+GoL_draw_board_ASM:
+    PUSH {V1-V3, LR}
+
+    MOV V3, A1 // V3 = color c
+    MOV V1, #0 // V1 = outer index
+
+GoL_draw_board_ASM_outer_loop:
+    CMP V1, #BOARD_WIDTH
+    BGE GoL_draw_board_ASM_done
+
+    MOV V2, #0 // V2 = inner index
+
+GoL_draw_board_ASM_inner_loop:
+    CMP V2, #BOARD_HEIGHT
+    BGE GoL_draw_board_ASM_inner_loop_done
+
+    // get cell
+    MOV A1, V1 // A1 = x
+    MOV A2, V2 // A2 = y
+    BL get_cell
+
+    CMP A1, #1
+    BNE GoL_draw_board_ASM_inner_loop_next
+
+    // draw cell at x, y
+    MOV A1, V1 // A1 = x
+    MOV A2, V2 // A2 = y
+    MOV A3, V3 // A3 = color c
+    BL GoL_fill_gridxy_ASM
+
+GoL_draw_board_ASM_inner_loop_next:
+    ADD V2, V2, #1
+    B GoL_draw_board_ASM_inner_loop
+
+GoL_draw_board_ASM_inner_loop_done:
+    ADD V1, V1, #1
+    B GoL_draw_board_ASM_outer_loop
+
+GoL_draw_board_ASM_done:
+    POP {V1-V3, PC}
 
 _start:
     BL VGA_clear_pixelbuff_ASM
@@ -420,10 +517,8 @@ _start:
     LDR A1, =0x7BEF // some gray color
     BL GoL_draw_grid_ASM
 
-    MOV A1, #3
-    MOV A2, #0
-    LDR A3, =0x001F
-    BL GoL_fill_gridxy_ASM
+    LDR A1, =0x001F
+    BL GoL_draw_board_ASM
 
 end:
     B end
