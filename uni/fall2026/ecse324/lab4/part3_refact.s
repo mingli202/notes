@@ -32,7 +32,7 @@ DARK_GREEN = 0x0320
 
 // 0 is inactive, 1 is active.
 // second bit is whether the square's value is new from the previous read
-GoLBoard:
+GoLBoard_1:
      // x 0 1 2 3 4 5 6 7 8 9 a b c d e f y
     .word 1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1 // 0
     .word 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 // 1
@@ -46,6 +46,27 @@ GoLBoard:
     .word 0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0 // 9
     .word 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 // a
     .word 1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1 // b
+
+// the next state of the board
+// 0 is inactive, 1 is active.
+// second bit is whether the square's value is new from the previous read
+GoLBoard_2:
+     // x 0 1 2 3 4 5 6 7 8 9 a b c d e f y
+    .word 1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1 // 0
+    .word 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 // 1
+    .word 0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0 // 2
+    .word 0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0 // 3
+    .word 0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0 // 4
+    .word 0,0,0,0,0,0,0,1,1,1,1,1,0,0,0,0 // 5
+    .word 0,0,0,0,1,1,1,1,1,0,0,0,0,0,0,0 // 6
+    .word 0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0 // 7
+    .word 0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0 // 8
+    .word 0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0 // 9
+    .word 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 // a
+    .word 1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1 // b
+
+CURRENT_BOARD: .word GoLBoard_1
+NEXT_BOARD: .word GoLBoard_2
 
 .text
 
@@ -495,8 +516,9 @@ GoL_draw_board_ASM_draw:
     MOV A1, V1 // A1 = x
     MOV A2, V2 // A2 = y
     MOV A3, V5
+    LDR A4, =CURRENT_BOARD
+    LDR A4, [A4]
     BL set_cell
-
 
 GoL_draw_board_ASM_inner_loop_next:
     ADD V2, V2, #1
@@ -536,7 +558,8 @@ get_cell:
     MUL A2, A2, A4 // multiply y by 16
     ADD A1, A1, A2 
 
-    LDR A2, =GoLBoard
+    LDR A2, =CURRENT_BOARD
+    LDR A2, [A2]
     LSL A1, A1, #2 // shfit left to get word
     LDR A3, [A2, A1] // store value in A3
 
@@ -544,39 +567,52 @@ get_cell_done:
     MOV A1, A3
     POP {PC}
 
+// the actual cell state, i.e. the first bit
+// A1: x
+// A2: y
+get_cell_state:
+    PUSH {LR}
+
+    BL get_cell
+    AND A1, A1, #1
+
+    POP {PC}
+
 // sets the cell value at GoLBoard[x][y]
 // A1: x
 // A2: y
 // A3: value (0 or 1)
+// A4: addr of the board
 set_cell:
-    PUSH {LR}
+    PUSH {V1, LR}
+
+    MOV V1, A4 // V1 = addr of the board
 
     // check 0 <= x < 16
     CMP A1, #0 // x < 0
-    BLT get_cell_done
+    BLT set_cell_done
 
     CMP A1, #BOARD_WIDTH // x >= width
-    BGE get_cell_done
+    BGE set_cell_done
 
     // check 0 <= y < 11
     CMP A2, #0 // y < 0
-    BLT get_cell_done
+    BLT set_cell_done
 
     CMP A2, #BOARD_HEIGHT // y >= width
-    BGE get_cell_done
+    BGE set_cell_done
 
     // the proper offset
     MOV A4, #BOARD_WIDTH 
     MUL A2, A2, A4 // multiply y by 16
     ADD A1, A1, A2 
 
-    LDR A2, =GoLBoard
     LSL A1, A1, #2 // shift left to get word
 
-    STR A3, [A2, A1] // store value of A3
+    STR A3, [V1, A1] // store value of A3
 
 set_cell_done:
-    POP {PC}
+    POP {V1, PC}
 
 // toggles the cell at (x, y)
 // A1: x
@@ -595,28 +631,11 @@ toggle_cell:
     MOV A1, V1
     MOV A2, V2
     ORR A3, V3, #0b10 // set fresh value
+    LDR A4, =CURRENT_BOARD
+    LDR A4, [A4]
     BL set_cell
 
     POP {V1-V3, PC}
-
-// sets the cells at (x, y) to a fresh one
-// simply sets the cell to itself
-// invalidate_cell(A1 = x, A2 = y)
-invalidate_cell:
-    PUSH {V1-V2, LR}
-    
-    MOV V1, A1
-    MOV V2, A2
-
-    BL get_cell
-    ORR A3, A1, #0b10 // fresh the cell
-
-    MOV A1, V1
-    MOV A2, V2
-    BL set_cell
-
-    POP {V1-V2, PC}
-
     
 // renders the pixel buffer
 // clears the refresh buffer
@@ -661,6 +680,8 @@ render_cursor:
     MOV A1, V3
     MOV A2, V4
     MOV A3, V5
+    LDR A4, =CURRENT_BOARD
+    LDR A4, [A4]
     BL set_cell
 
     // draw cursor to be on top
@@ -679,6 +700,121 @@ render_cursor:
 
     POP {V1-V5, PC}
 
+
+// the main game logic
+game_logic:
+    PUSH {V1-V5, LR}
+
+    MOV V1, #0 // V1 = outer index
+
+game_logic_outer_loop:
+    CMP V1, #BOARD_WIDTH
+    BGE game_logic_done
+
+    MOV V2, #0 // V2 = inner index
+
+game_logic_inner_loop:
+    CMP V2, #BOARD_HEIGHT
+    BGE game_logic_inner_loop_done
+
+    // get cell state
+    MOV A1, V1
+    MOV A2, V2
+    BL get_cell_state
+    MOV V4, A1 // A4 = cell state
+    MOV V5, A1
+
+    // get cell neighbor count
+    MOV V3, #1 // V3 = count number of left shift
+
+    // (x - 1, y - 1)
+    ADD A1, V1, #-1
+    ADD A2, V2, #-1
+    BL get_cell_state
+    LSL V3, V3, A1
+    // (x, y - 1)
+    MOV A1, V1
+    ADD A2, V2, #-1
+    BL get_cell_state
+    LSL V3, V3, A1
+    // (x + 1, y - 1)
+    ADD A1, V1, #1
+    ADD A2, V2, #-1
+    BL get_cell_state
+    LSL V3, V3, A1
+    // (x - 1, y)
+    ADD A1, V1, #-1
+    MOV A2, V2
+    BL get_cell_state
+    LSL V3, V3, A1
+    // (x + 1, y)
+    ADD A1, V1, #1
+    MOV A2, V2
+    BL get_cell_state
+    LSL V3, V3, A1
+    // (x - 1, y + 1)
+    ADD A1, V1, #-1
+    ADD A2, V2, #1
+    BL get_cell_state
+    LSL V3, V3, A1
+    // (x, y + 1)
+    MOV A1, V1
+    ADD A2, V2, #1
+    BL get_cell_state
+    LSL V3, V3, A1
+    // (x + 1, y + 1)
+    ADD A1, V1, #1
+    ADD A2, V2, #1
+    BL get_cell_state
+    LSL V3, V3, A1
+    
+    // handle the inactive case
+    CMP V4, #0
+    BEQ game_logic_inner_loop_handle_inactive_cell
+
+    // inactive mask is 0 or 1, 4 or more
+    LDR A1, =0b111110011 // A1 = inactive mask
+    TST A1, V3
+    
+    MOVNE V4, #0
+    MOVEQ V4, #1
+
+    B game_logic_inner_loop_write_next_value
+
+game_logic_inner_loop_handle_inactive_cell:
+    LDR A1, =0b000001000 // A1 = active mask
+    CMP A1, V3 // if exactly 3 neighbors then make it active
+    MOVEQ V4, #1
+
+game_logic_inner_loop_write_next_value:
+    CMP V5, V4
+    ORRNE V4, V4, #0b10
+
+    MOV A1, V1
+    MOV A2, V2
+    MOV A3, V4
+    LDR A4, =NEXT_BOARD
+    LDR A4, [A4]
+    BL set_cell
+
+game_logic_inner_loop_next:
+    ADD V2, V2, #1
+    B game_logic_inner_loop
+
+game_logic_inner_loop_done:
+    ADD V1, V1, #1
+    B game_logic_outer_loop
+
+game_logic_done:
+    // swap boards
+    LDR V1, =CURRENT_BOARD
+    LDR V2, =NEXT_BOARD
+    LDR V3, [V1] // V3 = addr of current board
+    LDR V4, [V2] // V4 = addr of the next board
+    STR V4, [V1]
+    STR V3, [V2]
+
+    POP {V1-V5, PC}
 
 _start:
     MOV V1, #0 // V1 = cursor x
@@ -749,6 +885,14 @@ handle_key:
     BNE handle_key_space
 
     // game logic right here
+    BL game_logic
+    BL render_pixels
+    MOV A1, V1
+    MOV A2, V2
+    MOV A3, V1
+    MOV A4, V2
+    BL render_cursor
+    B handle_key_after
 
 handle_key_space:
     // toggle current square
