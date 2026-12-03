@@ -113,9 +113,26 @@ GoLBoard_figure_eight:
     .word 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 // a
     .word 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 // b
 
+// 6 cells that stay active for 412 generations
+GoLBoard_long_lived:
+     // x 0 1 2 3 4 5 6 7 8 9 a b c d e f y
+    .word 0,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0 // 0
+    .word 0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0 // 1
+    .word 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 // 2
+    .word 0,0,0,0,0,0,0,0,1,1,1,0,0,0,0,0 // 3
+    .word 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 // 4
+    .word 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 // 5
+    .word 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 // 6
+    .word 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 // 7
+    .word 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 // 8
+    .word 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 // 9
+    .word 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 // a
+    .word 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 // b
+
 // initial board, change the label to start from a different one:
-// GoLBoard_1, GoLBoard_demo, GoLBoard_pentadecathlon, GoLBoard_figure_eight
-CURRENT_BOARD: .word GoLBoard_demo
+// GoLBoard_1, GoLBoard_demo, GoLBoard_pentadecathlon, GoLBoard_figure_eight,
+// GoLBoard_long_lived
+CURRENT_BOARD: .word GoLBoard_long_lived
 NEXT_BOARD: .word GoLBoard_2
 
 .text
