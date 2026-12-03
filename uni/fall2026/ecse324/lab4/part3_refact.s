@@ -16,6 +16,17 @@ PS2_DATA_REG = 0xff200100
 BOARD_WIDTH = 16
 BOARD_HEIGHT = 12
 
+KEY_W = 0x1d
+KEY_A = 0x1c
+KEY_S = 0x1b
+KEY_D = 0x23
+KEY_N = 0x1b
+KEY_SPACE = 0x29
+
+KEY_BREAK = 0xf0
+
+
+
 GoLBoard:
      // x 0 1 2 3 4 5 6 7 8 9 a b c d e f y
     .word 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 // 0
@@ -30,6 +41,8 @@ GoLBoard:
     .word 0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0 // 9
     .word 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 // a
     .word 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 // b
+
+cursor_pos: .word 0, 0
 
 .text
 
@@ -467,6 +480,58 @@ get_cell_done:
     MOV A1, A3
     POP {PC}
 
+// sets the cell value at GoLBoard[x][y]
+// A1: x
+// A2: y
+// A3: value (0 or 1)
+set_cell:
+    PUSH {LR}
+
+    // check 0 <= x < 16
+    CMP A1, #0 // x < 0
+    BLT get_cell_done
+
+    CMP A1, #BOARD_WIDTH // x >= width
+    BGE get_cell_done
+
+    // check 0 <= y < 11
+    CMP A2, #0 // y < 0
+    BLT get_cell_done
+
+    CMP A2, #BOARD_HEIGHT // y >= width
+    BGE get_cell_done
+
+    // the proper offset
+    MOV A4, #BOARD_WIDTH 
+    MUL A2, A2, A4 // multiply y by 16
+    ADD A1, A1, A2 
+
+    LDR A2, =GoLBoard
+    LSL A1, A1, #2 // shfit left to get word
+    STR A3, [A2, A1] // store value of A3
+
+set_cell_done:
+    POP {PC}
+
+// toggles the cell at (x, y)
+// A1: x
+// A2: y
+toggle_cell:
+    PUSH {V1-V2, LR}
+
+    MOV V1, A1
+    MOV V2, A2
+
+    BL get_cell
+    EOR A1, A1, #1 // toggle 0 and 1
+
+    MOV A3, A1
+    MOV A1, V1
+    MOV A2, V2
+    BL set_cell
+
+    POP {V1-V2, PC}
+
 // fills grid location at (x, y) if GoLBoard[x][y] == 1 with color c
 // A1: c
 GoL_draw_board_ASM:
@@ -510,15 +575,114 @@ GoL_draw_board_ASM_inner_loop_done:
 GoL_draw_board_ASM_done:
     POP {V1-V3, PC}
 
-_start:
+    
+// renders the pixel buffer
+// render_pixel(A1 = cursor x, A2 = cursor y)
+render_pixel:
+    PUSH {V1-V2, LR}
+
+    MOV V1, A1
+    MOV V2, A2
+
     BL VGA_clear_pixelbuff_ASM
-    BL VGA_clear_charbuff_ASM
 
     LDR A1, =0x7BEF // some gray color
     BL GoL_draw_grid_ASM
 
-    LDR A1, =0x001F
+    LDR A1, =0xFFFF // white
     BL GoL_draw_board_ASM
+
+    // draw cursor
+    LDR A3, =0x07E0 // green
+    MOV A1, V1
+    MOV A2, V2
+    BL GoL_fill_gridxy_ASM
+
+    POP {V1-V2, PC}
+
+_start:
+    BL VGA_clear_charbuff_ASM
+
+    MOV V1, #0 // V1 = cursor x
+    MOV V2, #0 // V2 = cursor y
+
+    MOV V3, #0 // V3 = key input addr
+    PUSH {V3}
+    MOV V3, SP
+
+    MOV V4, #0 // did read break char, if so skip the next char
+    
+    MOV A1, V1
+    MOV A2, V2
+    BL render_pixel
+
+main_loop:
+
+handle_key:
+    // handle_keys
+    MOV A1, V3
+    BL read_PS2_data_ASM
+    CMP A1, #0
+    BEQ handle_key_after
+
+    LDR A1, [V3] // A1 is the key
+
+    CMP A1, #KEY_BREAK
+    BEQ handle_key_break
+
+    CMP V4, #1
+    BEQ handle_key_clear_break // skip if previous was break key
+
+    CMP A1, #KEY_W
+    SUBEQ V2, V2, #1
+    BEQ handle_key_post
+
+    CMP A1, #KEY_A
+    SUBEQ V1, V1, #1
+    BEQ handle_key_post
+
+    CMP A1, #KEY_S
+    ADDEQ V2, V2, #1
+    BEQ handle_key_post
+
+    CMP A1, #KEY_D
+    ADDEQ V1, V1, #1
+    BEQ handle_key_post
+
+    // toggle current square
+    CMP A1, #KEY_SPACE
+    BNE handle_key_after
+
+    MOV A1, V1
+    MOV A2, V2
+    BL toggle_cell
+
+handle_key_post:
+    CMP V1, #0
+    MOVLT V1, #0
+    CMP V1, #15
+    MOVGT V1, #15
+
+    CMP V2, #0
+    MOVLT V2, #0
+    CMP V2, #11
+    MOVGT V2, #11
+
+    MOV A1, V1
+    MOV A2, V2
+    BL render_pixel
+
+handle_key_clear_break:
+    MOV V4, #0 // clear the key break
+
+    B handle_key_after
+
+handle_key_break:
+    MOV V4, #1
+
+handle_key_after:
+
+    B main_loop
 
 end:
     B end
