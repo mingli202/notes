@@ -262,8 +262,8 @@ draw_horizontal_line_loop:
 draw_horizontal_line_done:
     POP {V1-V4, PC}
 
-// draws a line from (x1, y1) to (x2, y2) with color c
-// VGA_draw_point_ASM(A1 = [x1, y1], A2 = [x2, y2], A3 = color c)
+// draws a line from [x1, y1) to [x2, y2) with color c
+// VGA_draw_point_ASM(A1 = [x1, y1), A2 = [x2, y2), A3 = color c)
 VGA_draw_line_ASM:
     PUSH {V1, V2, LR}
 
@@ -355,6 +355,37 @@ GoL_draw_grid_ASM_horizontal_lines_loop:
 GoL_draw_grid_ASM_done:
     POP {V1-V3, PC}
 
+// draws and fills a rectangle from [x1, y1) to [x2, y2) with color c
+// VGA_draw_rect_ASM(A1 = [x1, x2), A2 = [x1, x2), A3 = color c)
+VGA_draw_rect_ASM:
+    PUSH {V1-V5, LR}
+
+    LDR V1, [A1] // V1 = x1
+    LDR V2, [A1, #4] // V2 = y1
+    LDR V3, [A2] // V3 = x2
+    LDR V4, [A2, #4] // V4 = y2
+
+    MOV V5, A3 // V5 = color c
+    
+    // draw a bunch of lines to fill the rect
+VGA_draw_rect_ASM_loop:
+    CMP V1, V3
+    BGT VGA_draw_rect_ASM_done
+
+    // draw a vertical line
+    MOV A1, V1
+    MOV A2, V2
+    MOV A3, V4
+    MOV A4, V5
+    BL draw_vertical_line
+
+    ADD V1, V1, #1
+    B VGA_draw_rect_ASM_loop
+
+VGA_draw_rect_ASM_done:
+    POP {V1-V5, PC}
+
+
 
 _start:
     BL VGA_clear_pixelbuff_ASM
@@ -362,6 +393,19 @@ _start:
 
     LDR A1, =0x7BEF // some gray color
     BL GoL_draw_grid_ASM
+
+    MOV V1, #0
+    MOV V2, #0
+    PUSH {V1, V2}
+    MOV A1, SP
+
+    MOV V1, #16
+    MOV V2, #12
+    PUSH {V1, V2}
+    MOV A2, SP
+
+    LDR A3, =0xF800 // red
+    BL VGA_draw_rect_ASM
 
 end:
     B end
