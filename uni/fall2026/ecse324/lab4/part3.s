@@ -5,6 +5,7 @@
 PIXEL_BUF = 0xc8000000
 PIXEL_GRID_WIDTH = 320
 PIXEL_GRID_HEIGHT = 240
+PIXEL_SQUARE_SIZE = 20
 
 CHAR_BUF = 0xc9000000
 CHAR_GRID_WIDTH = 80
@@ -480,6 +481,66 @@ VGA_draw_line_ASM_horizontal:
 
 VGA_draw_line_ASM_done:
     POP {V1, V2, PC}
+
+
+// draw the (i - 1) th vertical line (index i)
+// A1: (i - 1) th vertical line
+GoL_draw_grid_ASM_verticals_handler:
+    PUSH {V1, V2, LR}
+
+    MUL A1, A1, #PIXEL_SQUARE_SIZE // A1 is the x position
+
+    MOV A2, #0
+    LDR A3, =PIXEL_GRID_HEIGHT
+
+    PUSH {A1, A2} // push (x1, y1)
+    MOV V1, SP // V1 = current stack pointer
+    
+    PUSH {A1, A3} // push (x2, y2)
+    MOV V2, SP // V1 = current stack pointer
+
+    BL VGA_draw_line_ASM
+
+    ADD SP, SP, #16 // clear the previous stack
+
+    POP {V1, V2, PC}
+
+// draw the (i - 1) th horizontal line (index i)
+// A1: (i - 1) th horizontal line
+GoL_draw_grid_ASM_horizontals_handler:
+    PUSH {V1, V2, LR}
+
+    MUL A2, A1, #PIXEL_SQUARE_SIZE // A2 is the y position
+
+    MOV A1, #0
+    PUSH {A1, A2} // push (x1, y1)
+    MOV V1, SP // V1 = current stack pointer
+    
+    LDR A1, =PIXEL_GRID_WIDTH
+    PUSH {A1, A2} // push (x2, y2)
+    MOV V2, SP // V1 = current stack pointer
+
+    BL VGA_draw_line_ASM
+
+    ADD SP, SP, #16 // clear the previous stack
+
+    POP {V1, V2, PC}
+
+// draws the grid with color c
+// A1: color c
+GoL_draw_grid_ASM:
+    PUSH {V1, LR}
+
+    MOV V1, A1
+
+    // draw 16 vertical lines
+    MOV A1, #0
+    MOV A2, #16
+    LDR A3, =GoL_draw_grid_ASM_verticals_handler
+
+    // draw 12 horizontal lines
+
+    POP {V1, PC}
 
 _start:
         bl      input_loop

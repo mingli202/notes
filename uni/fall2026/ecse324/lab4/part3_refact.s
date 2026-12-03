@@ -5,23 +5,13 @@
 PIXEL_BUF = 0xc8000000
 PIXEL_GRID_WIDTH = 320
 PIXEL_GRID_HEIGHT = 240
+PIXEL_SQUARE_SIZE = 20
 
 CHAR_BUF = 0xc9000000
 CHAR_GRID_WIDTH = 80
 CHAR_GRID_HEIGHT = 60
 
 PS2_DATA_REG = 0xff200100
-
-line_ctx:
-    .word 0x0, 0x0
-
-
-PIXEL_GRID_SIZE:
-    .word 0, PIXEL_GRID_WIDTH, 0, PIXEL_GRID_HEIGHT
-
-CHAR_GRID_SIZE:
-    .word 0, CHAR_GRID_WIDTH, 0, CHAR_GRID_HEIGHT
-
 
 .text
 
@@ -211,6 +201,109 @@ read_PS2_data_ASM:
 read_PS2_data_ASM_done:
     MOV A1, A3
     POP {PC}
+
+// ------------------------------------------------
+// part 3 the game of life
+
+
+// draws a vertical line at x from y1 to y2 with color c
+// draw_vertical_line(A1 = x, A2 = y1, A3 = y2, A4 = c)
+draw_vertical_line:
+    PUSH {V1-V4, LR}
+
+    MOV V1, A1 // V1 = x
+    MOV V2, A2 // V2 = y1
+    MOV V3, A3 // V3 = y2
+    MOV V4, A4 // V4 = c
+
+draw_vertical_line_loop:
+    CMP V2, V3
+    BGE draw_vertical_line_done
+
+    // get pixel loc
+    MOV A1, V1
+    MOV A2, V2
+    BL get_pixel_loc
+
+    // write color
+    STRH V4, [A1]
+
+    ADD V2, V2, #1
+    B draw_vertical_line_loop
+
+draw_vertical_line_done:
+    POP {V1-V4, PC}
+
+// draws a horizontal line at y from x1 to x2 with color c
+// draw_vertical_line(A1 = y, A2 = x1, A3 = x2, A4 = c)
+draw_horizontal_line:
+    PUSH {V1-V4, LR}
+
+    MOV V1, A1 // V1 = y
+    MOV V2, A2 // V2 = x1
+    MOV V3, A3 // V3 = x2
+    MOV V4, A4 // V4 = c
+
+draw_horizontal_line_loop:
+    CMP V2, V3
+    BGE draw_horizontal_line_done
+
+    // get pixel loc
+    MOV A1, V2
+    MOV A2, V1
+    BL get_pixel_loc
+
+    // write color
+    STRH V4, [A1]
+
+    ADD V2, V2, #1
+    B draw_horizontal_line_loop
+
+draw_horizontal_line_done:
+    POP {V1-V4, PC}
+
+// draws a line from (x1, y1) to (x2, y2) with color c
+// VGA_draw_point_ASM(A1 = [x1, y1], A2 = [x2, y2], A3 = color c)
+VGA_draw_line_ASM:
+    PUSH {V1, V2, LR}
+
+    // compare x
+    LDR V1, [A1]
+    LDR V2, [A2]
+
+    CMP V1, V2
+    BEQ VGA_draw_line_ASM_vertical
+
+    // compare y
+    LDR V1, [A1, #4]
+    LDR V2, [A2, #4]
+
+    CMP V1, V2
+    BEQ VGA_draw_line_ASM_horizontal
+
+    B VGA_draw_line_ASM_done
+
+VGA_draw_line_ASM_vertical:
+    LDR A4, [A2, #4] // A4 = y2
+    MOV A2, A3 // A2 = color
+    LDR A3, [A1, #4] // A3 = y1
+    MOV A1, V1 // A1 = x
+
+    BL draw_vertical_line
+    B VGA_draw_line_ASM_done
+
+VGA_draw_line_ASM_horizontal:
+    LDR A4, [A2] // A4 = x2
+    MOV A2, A3 // A2 = color
+    LDR A3, [A1] // A3 = x1
+    MOV A1, V1 // A1 = y
+
+    BL draw_horizontal_line
+    B VGA_draw_line_ASM_done
+
+VGA_draw_line_ASM_done:
+    POP {V1, V2, PC}
+
 
 _start:
     bl      draw_test_screen
