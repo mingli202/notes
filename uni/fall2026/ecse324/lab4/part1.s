@@ -173,6 +173,8 @@ VGA_clear_charbuff_ASM_done:
 
 _start:
     bl      draw_test_screen
+end:
+    b       end
 
 draw_test_screen:
     push    {r4, r5, r6, r7, r8, r9, r10, lr}
