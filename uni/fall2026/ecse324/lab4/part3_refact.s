@@ -285,8 +285,8 @@ VGA_draw_line_ASM:
 
 VGA_draw_line_ASM_vertical:
     MOV A4, A3 // A4 = color
-    LDR A2, [A1, #4] // A2 = y1
     LDR A3, [A2, #4] // A3 = y2
+    LDR A2, [A1, #4] // A2 = y1
     MOV A1, V1 // A1 = x
 
     BL draw_vertical_line
@@ -294,8 +294,8 @@ VGA_draw_line_ASM_vertical:
 
 VGA_draw_line_ASM_horizontal:
     MOV A4, A3 // A4 = color
-    LDR A2, [A1] // A2 = x1
     LDR A3, [A2] // A3 = x2
+    LDR A2, [A1] // A2 = x1
     MOV A1, V1 // A1 = y
 
     BL draw_horizontal_line
@@ -370,7 +370,7 @@ VGA_draw_rect_ASM:
     // draw a bunch of lines to fill the rect
 VGA_draw_rect_ASM_loop:
     CMP V1, V3
-    BGT VGA_draw_rect_ASM_done
+    BGE VGA_draw_rect_ASM_done
 
     // draw a vertical line
     MOV A1, V1
