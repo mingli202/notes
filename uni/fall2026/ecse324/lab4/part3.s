@@ -1,3 +1,9 @@
+// every functinality has been implemented
+// everything works as far as I know
+//
+// to test different initial board configuration,
+// change CURRENT_BOARD to one of the presets (see line 141)
+
 .global _start
 
 .data
@@ -328,7 +334,7 @@ read_PS2_data_ASM_done:
 // part 3 the game of life
 
 
-// draws a vertical line at x from y1 to y2 with color c
+// draws a vertical line at x from [y1, y2) with color c
 // draw_vertical_line(A1 = x, A2 = y1, A3 = y2, A4 = c)
 draw_vertical_line:
     PUSH {V1-V4, LR}
@@ -342,13 +348,12 @@ draw_vertical_line_loop:
     CMP V2, V3
     BGE draw_vertical_line_done
 
-    // get pixel loc
+    // draw point
     MOV A1, V1
     MOV A2, V2
-    BL get_pixel_loc
+    MOV A3, V4
+    BL VGA_draw_point_ASM
 
-    // write color
-    STRH V4, [A1]
 
     ADD V2, V2, #1
     B draw_vertical_line_loop
@@ -356,7 +361,7 @@ draw_vertical_line_loop:
 draw_vertical_line_done:
     POP {V1-V4, PC}
 
-// draws a horizontal line at y from x1 to x2 with color c
+// draws a horizontal line at y from [x1, x2) with color c
 // draw_vertical_line(A1 = y, A2 = x1, A3 = x2, A4 = c)
 draw_horizontal_line:
     PUSH {V1-V4, LR}
@@ -370,13 +375,11 @@ draw_horizontal_line_loop:
     CMP V2, V3
     BGE draw_horizontal_line_done
 
-    // get pixel loc
+    // draw pixel
     MOV A1, V2
     MOV A2, V1
-    BL get_pixel_loc
-
-    // write color
-    STRH V4, [A1]
+    MOV A3, V4
+    BL VGA_draw_point_ASM
 
     ADD V2, V2, #1
     B draw_horizontal_line_loop
@@ -426,7 +429,7 @@ VGA_draw_line_ASM_horizontal:
 VGA_draw_line_ASM_done:
     POP {V1, V2, PC}
 
-// draws the 16 x 12 grid
+// draws the 16 x 12 grid without border lines
 // A1: color c
 GoL_draw_grid_ASM:
     PUSH {V1-V3, LR}
