@@ -356,7 +356,7 @@ GoL_draw_grid_ASM_done:
     POP {V1-V3, PC}
 
 // draws and fills a rectangle from [x1, y1) to [x2, y2) with color c
-// VGA_draw_rect_ASM(A1 = [x1, x2), A2 = [x1, x2), A3 = color c)
+// VGA_draw_rect_ASM(A1 = [x1, y1), A2 = [x2, y2), A3 = color c)
 VGA_draw_rect_ASM:
     PUSH {V1-V5, LR}
 
