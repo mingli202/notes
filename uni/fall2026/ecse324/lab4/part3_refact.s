@@ -385,7 +385,33 @@ VGA_draw_rect_ASM_loop:
 VGA_draw_rect_ASM_done:
     POP {V1-V5, PC}
 
+// fills the area of grid location (x, y) with color c
+// GoL_fill_gridxy_ASM(A1 = x, A2 = y, A3 = c)
+GoL_fill_gridxy_ASM:
+    PUSH {V1-V2, LR}
 
+    MOV A4, #PIXEL_SQUARE_SIZE // A4 = square size
+
+    MOV V1, A1 // V1 = x
+    MOV V2, A2 // V2 = y
+
+    // (x1, y1)
+    MUL V1, V1, A4 // V1 = x1 (actual size)
+    MUL V2, V2, A4 // V2 = y1 (actual size)
+    PUSH {V1, V2}
+    MOV A1, SP
+
+    // (x2, y2)
+    ADD V1, V1, #21 // 21 so that it also draws on the line
+    ADD V2, V2, #21
+    PUSH {V1, V2}
+    MOV A2, SP
+
+    BL VGA_draw_rect_ASM
+
+    // clear used stack
+    ADD SP, SP, #16
+    POP {V1-V2, PC}
 
 _start:
     BL VGA_clear_pixelbuff_ASM
@@ -394,18 +420,10 @@ _start:
     LDR A1, =0x7BEF // some gray color
     BL GoL_draw_grid_ASM
 
-    MOV V1, #0
-    MOV V2, #0
-    PUSH {V1, V2}
-    MOV A1, SP
-
-    MOV V1, #16
-    MOV V2, #12
-    PUSH {V1, V2}
-    MOV A2, SP
-
-    LDR A3, =0xF800 // red
-    BL VGA_draw_rect_ASM
+    MOV A1, #3
+    MOV A2, #0
+    LDR A3, =0x001F
+    BL GoL_fill_gridxy_ASM
 
 end:
     B end
