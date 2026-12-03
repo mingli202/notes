@@ -20,7 +20,7 @@ KEY_W = 0x1d
 KEY_A = 0x1c
 KEY_S = 0x1b
 KEY_D = 0x23
-KEY_N = 0x1b
+KEY_N = 0x31
 KEY_SPACE = 0x29
 
 KEY_BREAK = 0xf0
@@ -482,7 +482,7 @@ GoL_draw_board_ASM_inner_loop:
     BNE GoL_draw_board_ASM_draw // always just draw
 
     TST V5, #0b10 // test the fresh value
-    BNE GoL_draw_board_ASM_inner_loop_next // don't draw if zero
+    BEQ GoL_draw_board_ASM_inner_loop_next // don't draw if zero
 
 GoL_draw_board_ASM_draw:
     // draw cell at x, y
@@ -571,9 +571,8 @@ set_cell:
     ADD A1, A1, A2 
 
     LDR A2, =GoLBoard
-    LSL A1, A1, #2 // shfit left to get word
+    LSL A1, A1, #2 // shift left to get word
 
-    ORR A3, A3, #0b10 // second bit indicates a fresh value
     STR A3, [A2, A1] // store value of A3
 
 set_cell_done:
@@ -595,7 +594,7 @@ toggle_cell:
     // set the cell
     MOV A1, V1
     MOV A2, V2
-    MOV A3, V3
+    ORR A3, V3, #0b10 // set fresh value
     BL set_cell
 
     POP {V1-V3, PC}
@@ -610,7 +609,7 @@ invalidate_cell:
     MOV V2, A2
 
     BL get_cell
-    MOV A3, A1
+    ORR A3, A1, #0b10 // fresh the cell
 
     MOV A1, V1
     MOV A2, V2
@@ -690,7 +689,7 @@ _start:
     MOV V3, SP
 
     MOV V4, #0 // did read break char, if so skip the next char
- 
+    
     BL VGA_clear_pixelbuff_ASM
     BL VGA_clear_charbuff_ASM
 
@@ -701,6 +700,13 @@ _start:
     LDR A1, =CELL_COLOR // white
     MOV A2, #0
     BL GoL_draw_board_ASM
+
+    // draw initial cursor
+    MOV A1, V1
+    MOV A2, V2
+    MOV A3, V1
+    MOV A4, V2
+    BL render_cursor
     
 main_loop:
 
@@ -739,6 +745,12 @@ handle_key:
     ADDEQ V1, V1, #1
     BEQ handle_key_post
 
+    CMP A1, #KEY_N
+    BNE handle_key_space
+
+    // game logic right here
+
+handle_key_space:
     // toggle current square
     CMP A1, #KEY_SPACE
     BNE handle_key_after
