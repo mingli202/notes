@@ -25,11 +25,16 @@ KEY_SPACE = 0x29
 
 KEY_BREAK = 0xf0
 
+CELL_COLOR = 0xFFFF
+LIGHT_GREEN = 0x07E0
+DARK_GREEN = 0x0320
 
 
+// 0 is inactive, 1 is active.
+// second bit is whether the square's value is new from the previous read
 GoLBoard:
      // x 0 1 2 3 4 5 6 7 8 9 a b c d e f y
-    .word 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 // 0
+    .word 1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1 // 0
     .word 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 // 1
     .word 0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0 // 2
     .word 0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0 // 3
@@ -40,9 +45,7 @@ GoLBoard:
     .word 0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0 // 8
     .word 0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0 // 9
     .word 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 // a
-    .word 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 // b
-
-cursor_pos: .word 0, 0
+    .word 1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1 // b
 
 .text
 
@@ -346,12 +349,11 @@ GoL_draw_grid_ASM:
 GoL_draw_grid_ASM_vertical_lines:
     MOV V1, #0 // V1 = index
 GoL_draw_grid_ASM_vertical_lines_loop:
-    CMP V1, #15
+    CMP V1, #16
     BGE GoL_draw_grid_ASM_horizontal_lines
 
     // draw the vertical line
     MOV A1, V1
-    ADD A1, A1, #1
     MUL A1, A1, V3
     MOV A2, #0
     MOV A3, #PIXEL_GRID_HEIGHT
@@ -366,12 +368,11 @@ GoL_draw_grid_ASM_vertical_lines_loop:
 GoL_draw_grid_ASM_horizontal_lines:
     MOV V1, #0 // V1 = index
 GoL_draw_grid_ASM_horizontal_lines_loop:
-    CMP V1, #11
+    CMP V1, #12
     BGE GoL_draw_grid_ASM_done
 
     // draw the horizontal line
     MOV A1, V1
-    ADD A1, A1, #1
     MUL A1, A1, V3
     MOV A2, #0
     MOV A3, #PIXEL_GRID_WIDTH
@@ -429,12 +430,14 @@ GoL_fill_gridxy_ASM:
     // push (x1, y1) onto stack
     MUL V1, V1, A4 // V1 = x1 (actual size)
     MUL V2, V2, A4 // V2 = y1 (actual size)
+    ADD V1, V1, #1 // add 1 so it doesn't draw on the line, prevents us from needing to redraw lines
+    ADD V2, V2, #1 // add 1 so it doesn't draw on the line
     PUSH {V1, V2}
     MOV A1, SP
 
     // push (x2, y2) onto stack
-    ADD V1, V1, #21 // 21 so that it also draws on the line
-    ADD V2, V2, #21
+    ADD V1, V1, #19
+    ADD V2, V2, #19
     PUSH {V1, V2}
     MOV A2, SP
 
@@ -444,6 +447,67 @@ GoL_fill_gridxy_ASM:
     // clear used stack
     ADD SP, SP, #16
     POP {V1-V2, PC}
+
+// fills grid location at (x, y) if GoLBoard[x][y] == 1 with color c
+// A1: c
+// A2: whether to take into account it's a fresh value
+GoL_draw_board_ASM:
+    PUSH {V1-V5, LR}
+
+    MOV V3, A1 // V3 = color c
+    MOV V4, A2 // V4 = fresh value or not
+    MOV V1, #0 // V1 = outer index
+
+GoL_draw_board_ASM_outer_loop:
+    CMP V1, #BOARD_WIDTH
+    BGE GoL_draw_board_ASM_done
+
+    MOV V2, #0 // V2 = inner index
+
+GoL_draw_board_ASM_inner_loop:
+    CMP V2, #BOARD_HEIGHT
+    BGE GoL_draw_board_ASM_inner_loop_done
+
+    // get cell
+    MOV A1, V1 // A1 = x
+    MOV A2, V2 // A2 = y
+    BL get_cell
+    MOV V5, A1 // V5 = cell value
+
+    TST V5, #0b01
+    MOVEQ A3, #0 // draw a black square if inactive
+    MOVNE A3, V3
+
+    CMP V4, #1
+    BNE GoL_draw_board_ASM_draw // always just draw
+
+    TST V5, #0b10 // test the fresh value
+    BNE GoL_draw_board_ASM_inner_loop_next // don't draw if zero
+
+GoL_draw_board_ASM_draw:
+    // draw cell at x, y
+    MOV A1, V1 // A1 = x
+    MOV A2, V2 // A2 = y
+    BL GoL_fill_gridxy_ASM
+
+    // no longer fresh
+    AND V5, V5, #0b01
+    MOV A1, V1 // A1 = x
+    MOV A2, V2 // A2 = y
+    MOV A3, V5
+    BL set_cell
+
+
+GoL_draw_board_ASM_inner_loop_next:
+    ADD V2, V2, #1
+    B GoL_draw_board_ASM_inner_loop
+
+GoL_draw_board_ASM_inner_loop_done:
+    ADD V1, V1, #1
+    B GoL_draw_board_ASM_outer_loop
+
+GoL_draw_board_ASM_done:
+    POP {V1-V5, PC}
 
 // gets the cell value at GoLBoard[x][y]
 // A1: x
@@ -508,6 +572,8 @@ set_cell:
 
     LDR A2, =GoLBoard
     LSL A1, A1, #2 // shfit left to get word
+
+    ORR A3, A3, #0b10 // second bit indicates a fresh value
     STR A3, [A2, A1] // store value of A3
 
 set_cell_done:
@@ -517,92 +583,97 @@ set_cell_done:
 // A1: x
 // A2: y
 toggle_cell:
-    PUSH {V1-V2, LR}
+    PUSH {V1-V3, LR}
 
+    MOV V1, A1 // V1 = x
+    MOV V2, A2 // V2 = y
+
+    BL get_cell // A1 = cell value
+    EOR V3, A1, #1 // toggle 0 and 1
+    // V3 = toggled cell value
+
+    // set the cell
+    MOV A1, V1
+    MOV A2, V2
+    MOV A3, V3
+    BL set_cell
+
+    POP {V1-V3, PC}
+
+// sets the cells at (x, y) to a fresh one
+// simply sets the cell to itself
+// invalidate_cell(A1 = x, A2 = y)
+invalidate_cell:
+    PUSH {V1-V2, LR}
+    
     MOV V1, A1
     MOV V2, A2
 
     BL get_cell
-    EOR A1, A1, #1 // toggle 0 and 1
-
     MOV A3, A1
+
     MOV A1, V1
     MOV A2, V2
     BL set_cell
 
     POP {V1-V2, PC}
 
-// fills grid location at (x, y) if GoLBoard[x][y] == 1 with color c
-// A1: c
-GoL_draw_board_ASM:
-    PUSH {V1-V3, LR}
-
-    MOV V3, A1 // V3 = color c
-    MOV V1, #0 // V1 = outer index
-
-GoL_draw_board_ASM_outer_loop:
-    CMP V1, #BOARD_WIDTH
-    BGE GoL_draw_board_ASM_done
-
-    MOV V2, #0 // V2 = inner index
-
-GoL_draw_board_ASM_inner_loop:
-    CMP V2, #BOARD_HEIGHT
-    BGE GoL_draw_board_ASM_inner_loop_done
-
-    // get cell
-    MOV A1, V1 // A1 = x
-    MOV A2, V2 // A2 = y
-    BL get_cell
-
-    CMP A1, #1
-    BNE GoL_draw_board_ASM_inner_loop_next
-
-    // draw cell at x, y
-    MOV A1, V1 // A1 = x
-    MOV A2, V2 // A2 = y
-    MOV A3, V3 // A3 = color c
-    BL GoL_fill_gridxy_ASM
-
-GoL_draw_board_ASM_inner_loop_next:
-    ADD V2, V2, #1
-    B GoL_draw_board_ASM_inner_loop
-
-GoL_draw_board_ASM_inner_loop_done:
-    ADD V1, V1, #1
-    B GoL_draw_board_ASM_outer_loop
-
-GoL_draw_board_ASM_done:
-    POP {V1-V3, PC}
-
     
 // renders the pixel buffer
-// render_pixel(A1 = cursor x, A2 = cursor y)
-render_pixel:
-    PUSH {V1-V2, LR}
+// clears the refresh buffer
+render_pixels:
+    PUSH {LR}
+
+    LDR A1, =0xFFFF
+    MOV A2, #1 // take into account fresh flag
+    BL GoL_draw_board_ASM
+ 
+    POP {PC}
+
+
+// renders the current cursor at (x, y)
+// and clears the square at the old position
+// render_cursor(A1 = x, A2 = y, A3 = old x, A4 = old y)
+render_cursor:
+    PUSH {V1-V4, LR}
 
     MOV V1, A1
     MOV V2, A2
+    MOV V3, A3
+    MOV V4, A4
 
-    BL VGA_clear_pixelbuff_ASM
+    // draw the previous cell
+    MOV A1, V3
+    MOV A2, V4
+    BL get_cell
 
-    LDR A1, =0x7BEF // some gray color
-    BL GoL_draw_grid_ASM
+    TST A1, #0b01
+    LDRNE A3, =CELL_COLOR
+    MOVEQ A3, #0
 
-    LDR A1, =0xFFFF // white
-    BL GoL_draw_board_ASM
+    MOV A1, V3
+    MOV A2, V4
 
-    // draw cursor
-    LDR A3, =0x07E0 // green
+    BL GoL_fill_gridxy_ASM
+
+    // draw cursor to be on top
+    MOV A1, V1
+    MOV A2, V2
+    BL get_cell
+
+    TST A1, #0b01
+    LDRNE A3, =LIGHT_GREEN
+    LDREQ A3, =DARK_GREEN
+
+    // draw a light green
     MOV A1, V1
     MOV A2, V2
     BL GoL_fill_gridxy_ASM
 
-    POP {V1-V2, PC}
+    POP {V1-V4, PC}
+
 
 _start:
-    BL VGA_clear_charbuff_ASM
-
     MOV V1, #0 // V1 = cursor x
     MOV V2, #0 // V2 = cursor y
 
@@ -611,11 +682,18 @@ _start:
     MOV V3, SP
 
     MOV V4, #0 // did read break char, if so skip the next char
-    
-    MOV A1, V1
-    MOV A2, V2
-    BL render_pixel
+ 
+    BL VGA_clear_pixelbuff_ASM
+    BL VGA_clear_charbuff_ASM
 
+    LDR A1, =CELL_COLOR // grid is white so it blends in with square
+    BL GoL_draw_grid_ASM
+
+    // draw initial grid
+    LDR A1, =CELL_COLOR // white
+    MOV A2, #0
+    BL GoL_draw_board_ASM
+    
 main_loop:
 
 handle_key:
@@ -632,6 +710,10 @@ handle_key:
 
     CMP V4, #1
     BEQ handle_key_clear_break // skip if previous was break key
+
+    // store previous cursor location
+    MOV A3, V1
+    MOV A4, V2
 
     CMP A1, #KEY_W
     SUBEQ V2, V2, #1
@@ -657,7 +739,20 @@ handle_key:
     MOV A2, V2
     BL toggle_cell
 
+    MOV A1, V1
+    MOV A2, V2
+    BL render_pixels
+
+    MOV A1, V1
+    MOV A2, V2
+    MOV A3, V1
+    MOV A4, V2
+    BL render_cursor
+
+    B handle_key_after
+
 handle_key_post:
+    // clamp cursor to grid edges
     CMP V1, #0
     MOVLT V1, #0
     CMP V1, #15
@@ -670,7 +765,7 @@ handle_key_post:
 
     MOV A1, V1
     MOV A2, V2
-    BL render_pixel
+    BL render_cursor
 
 handle_key_clear_break:
     MOV V4, #0 // clear the key break
@@ -681,8 +776,8 @@ handle_key_break:
     MOV V4, #1
 
 handle_key_after:
-
     B main_loop
 
 end:
+    POP {V3} // pop stack
     B end
