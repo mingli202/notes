@@ -284,18 +284,18 @@ VGA_draw_line_ASM:
     B VGA_draw_line_ASM_done
 
 VGA_draw_line_ASM_vertical:
-    LDR A4, [A2, #4] // A4 = y2
-    MOV A2, A3 // A2 = color
-    LDR A3, [A1, #4] // A3 = y1
+    MOV A4, A3 // A4 = color
+    LDR A2, [A1, #4] // A2 = y1
+    LDR A3, [A2, #4] // A3 = y2
     MOV A1, V1 // A1 = x
 
     BL draw_vertical_line
     B VGA_draw_line_ASM_done
 
 VGA_draw_line_ASM_horizontal:
-    LDR A4, [A2] // A4 = x2
-    MOV A2, A3 // A2 = color
-    LDR A3, [A1] // A3 = x1
+    MOV A4, A3 // A4 = color
+    LDR A2, [A1] // A2 = x1
+    LDR A3, [A2] // A3 = x2
     MOV A1, V1 // A1 = y
 
     BL draw_horizontal_line
@@ -315,7 +315,7 @@ GoL_draw_grid_ASM:
 GoL_draw_grid_ASM_vertical_lines:
     MOV V1, #0 // V1 = index
 GoL_draw_grid_ASM_vertical_lines_loop:
-    CMP V1, #16
+    CMP V1, #15
     BGE GoL_draw_grid_ASM_horizontal_lines
 
     // draw the vertical line
@@ -335,7 +335,7 @@ GoL_draw_grid_ASM_vertical_lines_loop:
 GoL_draw_grid_ASM_horizontal_lines:
     MOV V1, #0 // V1 = index
 GoL_draw_grid_ASM_horizontal_lines_loop:
-    CMP V1, #12
+    CMP V1, #11
     BGE GoL_draw_grid_ASM_done
 
     // draw the horizontal line
@@ -360,7 +360,7 @@ _start:
     BL VGA_clear_pixelbuff_ASM
     BL VGA_clear_charbuff_ASM
 
-    LDR A1, =0b011101110111 // some gray color
+    LDR A1, =0x7BEF // some gray color
     BL GoL_draw_grid_ASM
 
 end:
