@@ -635,7 +635,7 @@ render_pixels:
 // and clears the square at the old position
 // render_cursor(A1 = x, A2 = y, A3 = old x, A4 = old y)
 render_cursor:
-    PUSH {V1-V4, LR}
+    PUSH {V1-V5, LR}
 
     MOV V1, A1
     MOV V2, A2
@@ -646,8 +646,9 @@ render_cursor:
     MOV A1, V3
     MOV A2, V4
     BL get_cell
+    MOV V5, A1 // V5 = cell value
 
-    TST A1, #0b01
+    TST V5, #0b01
     LDRNE A3, =CELL_COLOR
     MOVEQ A3, #0
 
@@ -655,6 +656,13 @@ render_cursor:
     MOV A2, V4
 
     BL GoL_fill_gridxy_ASM
+    
+    // might as well unfresh the cell
+    AND V5, V5, #0b01
+    MOV A1, V3
+    MOV A2, V4
+    MOV A3, V5
+    BL set_cell
 
     // draw cursor to be on top
     MOV A1, V1
@@ -670,7 +678,7 @@ render_cursor:
     MOV A2, V2
     BL GoL_fill_gridxy_ASM
 
-    POP {V1-V4, PC}
+    POP {V1-V5, PC}
 
 
 _start:
@@ -738,10 +746,6 @@ handle_key:
     MOV A1, V1
     MOV A2, V2
     BL toggle_cell
-
-    MOV A1, V1
-    MOV A2, V2
-    BL render_pixels
 
     MOV A1, V1
     MOV A2, V2
